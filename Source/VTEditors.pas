@@ -280,7 +280,8 @@ uses
   Types,
   Math,
   JvCheckListBox,
-  JvComboBox;
+  JvComboBox,
+  JvToolEdit;
 
 var
   LinkClasses: TStringList = nil;
@@ -1434,30 +1435,53 @@ end;
 { TcheckLinkComboBox }
 
 type
+  TJvCheckListBoxAccess = class(TJvCheckListBox);
+
   TcheckLinkComboBox = class(TJvCheckedComboBox)
   private
     FMinWidth: Integer;
+    procedure ListBoxDblClick(Sender: TObject);
   protected
     procedure CreatePopup; override;
   public
+    constructor Create(AOwner: TComponent); override;
     function GetDroppedDown: Boolean;
     procedure SetDroppedDown(aValue: Boolean);
     property DroppedDown: Boolean read GetDroppedDown write SetDroppedDown;
     property MinWidth: Integer read FMinWidth write FMinWidth;
   end;
 
+constructor TcheckLinkComboBox.Create(AOwner: TComponent);
+begin
+  inherited;
+  ListBox.OnDblClick := ListBoxDblClick;
+  PopupAlign := epaLeft;
+end;
+
 procedure TcheckLinkComboBox.CreatePopup;
 begin
   inherited;
-  if FMinWidth > 0 then
-    with FPopup do begin
-      Width := FMinWidth;
-    end;
+  if FMinWidth > FPopup.Width then
+    FPopup.Width := FMinWidth;
 end;
 
 function TcheckLinkComboBox.GetDroppedDown: Boolean;
 begin
   Result := LongBool(SendMessage(Handle, CB_GETDROPPEDSTATE, 0, 0));
+end;
+
+procedure TcheckLinkComboBox.ListBoxDblClick(Sender: TObject);
+var
+  P: TPoint;
+  i: Integer;
+begin
+  P := ListBox.ScreenToClient(Mouse.CursorPos);
+  if P.X < TJvCheckListBoxAccess(ListBox).GetCheckWidth then
+    Exit;
+
+  i := ListBox.ItemAtPos(P, True);
+  if (i >= 0) and ListBox.ItemEnabled[i] then
+    Checked[i] := not Checked[i];
 end;
 
 procedure TcheckLinkComboBox.SetDroppedDown(aValue: Boolean);
@@ -1521,15 +1545,27 @@ end;
 
 procedure TcheckComboEditLink.PopupSetBounds;
 var
-  w: Integer;
-  i: Integer;
+  lCombo: TcheckLinkComboBox;
+  w, i, lWidth: Integer;
 begin
+  lCombo := TcheckLinkComboBox(EditControl);
+  lCombo.ListBox.Canvas.Font := lCombo.Font;
+
   w := 0;
-  for i := 0 to Pred(PickList.Count) do
-    if Length(PickList[i])>w then
-      w := Length(PickList[i]);
-  with TcheckLinkComboBox(EditControl) do
-    MinWidth := w * Font.Size;
+
+  for i := 0 to Pred(PickList.Count) do begin
+    lWidth := lCombo.ListBox.Canvas.TextWidth(PickList[i]);
+
+    if lWidth > w then
+      w := lWidth;
+  end;
+
+  Inc(w, TJvCheckListBoxAccess(lCombo.ListBox).GetCheckWidth + 8);
+
+  if PickList.Count > lCombo.DropDownLines then
+    Inc(w, GetSystemMetrics(SM_CXVSCROLL));
+
+  lCombo.MinWidth := w;
 end;
 
 procedure TcheckComboEditLink.PrepareEditControl;
