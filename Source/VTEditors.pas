@@ -1476,12 +1476,14 @@ var
   i: Integer;
 begin
   P := ListBox.ScreenToClient(Mouse.CursorPos);
-  if P.X < TJvCheckListBoxAccess(ListBox).GetCheckWidth then
+  i := ListBox.ItemIndex;
+  if (i < 0) or (ListBox.ItemAtPos(P, True) <> i) or not ListBox.ItemEnabled[i] then
+    Exit;
+  if P.X - ListBox.ItemRect(i).Left < TJvCheckListBoxAccess(ListBox).GetCheckWidth then
     Exit;
 
-  i := ListBox.ItemAtPos(P, True);
-  if (i >= 0) and ListBox.ItemEnabled[i] then
-    Checked[i] := not Checked[i];
+  ListBox.Checked[i] := not ListBox.Checked[i];
+  ListBox.OnClickCheck(ListBox);
 end;
 
 procedure TcheckLinkComboBox.SetDroppedDown(aValue: Boolean);
@@ -1554,16 +1556,14 @@ begin
   w := 0;
 
   for i := 0 to Pred(PickList.Count) do begin
-    lWidth := lCombo.ListBox.Canvas.TextWidth(PickList[i]);
+    lWidth := lCombo.ListBox.Canvas.TextWidth(PickList[i] + ' ');
 
     if lWidth > w then
       w := lWidth;
   end;
 
   Inc(w, TJvCheckListBoxAccess(lCombo.ListBox).GetCheckWidth + 8);
-
-  if PickList.Count > lCombo.DropDownLines then
-    Inc(w, GetSystemMetrics(SM_CXVSCROLL));
+  Inc(w, GetSystemMetrics(SM_CXVSCROLL));
 
   lCombo.MinWidth := w;
 end;
@@ -1595,8 +1595,8 @@ begin
   i := 0;
   with TcheckLinkComboBox(EditControl) do if PickList.Count > 0 then begin
     while (i<PickList.Count) and (Length(s)>i) do begin
-      Checked[i] := (s[i+1] = '1');
-      if Checked[i] then begin
+      ListBox.Checked[i] := (s[i+1] = '1');
+      if ListBox.Checked[i] then begin
         if t>'' then t := t +',';
         t := t + PickList[i];
       end;
