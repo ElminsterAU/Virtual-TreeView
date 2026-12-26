@@ -14191,7 +14191,11 @@ begin
       // Add the new node's height only if its parent is expanded.
       if (vsExpanded in Node.Parent.States) and (vsVisible in Node.States) then begin
         AdjustTotalHeight(Node.Parent, Node.TotalHeight, True);
-        System.Inc(FVisibleCount, CountVisibleChildren(Node) + Cardinal(IfThen(IsEffectivelyVisible[Node], 1)));
+        {>>>}
+        // An expanded parent can itself be in a collapsed branch.
+        if FullyVisible[Node] then
+        {<<<}
+          System.Inc(FVisibleCount, CountVisibleChildren(Node) + Cardinal(IfThen(IsEffectivelyVisible[Node], 1)));
       end;//if
 
       // Update the hidden children flag of the parent.
@@ -14235,6 +14239,9 @@ var
   Run: PVirtualNode;
   Index: Integer;
   AdjustHeight: Boolean;
+  {>>>}
+  WasVisible: Boolean;
+  {<<<}
 
 begin
   Assert(Assigned(Node) and (Node <> FRoot), 'Node must neither be nil nor the root node.');
@@ -14260,6 +14267,10 @@ begin
     // Some states are only temporary so take them out.
     Node.States := Node.States - [vsChecking];
     Parent := Node.Parent;
+    {>>>}
+    // A parent that loses its last child is collapsed below.
+    WasVisible := FullyVisible[Node];
+    {<<<}
     Parent.SetChildCount(Parent.ChildCount - 1);
     AdjustHeight := (vsExpanded in Parent.States) and (vsVisible in Node.States);
     if Parent.ChildCount = 0 then
@@ -14271,7 +14282,7 @@ begin
     AdjustTotalCount(Parent, -Integer(Node.TotalCount), True);
     if AdjustHeight then
       AdjustTotalHeight(Parent, -Node.TotalHeight, True);
-    if FullyVisible[Node] then
+    if {>>>}WasVisible{<<<} then
       System.Dec(FVisibleCount, CountVisibleChildren(Node) + Cardinal(IfThen(IsEffectivelyVisible[Node], 1)));
 
     if Assigned(Node.PrevSibling) then
@@ -23218,6 +23229,27 @@ procedure TBaseVirtualTree.Sort(Node: PVirtualNode; Column: TColumnIndex; Direct
 
   //--------------- local functions -------------------------------------------
 
+  {>>>}
+  var
+    Failure: TObject;
+
+  // An error in the compare event ends the comparing, not the sorting: the list would lose the nodes not yet merged.
+  function CompareNodes(Node1, Node2: PVirtualNode): Integer;
+
+  begin
+    if Assigned(Failure) then
+      Exit(0);
+    try
+      Result := DoCompare(Node1, Node2, Column);
+    except
+      Failure := AcquireExceptionObject;
+      Result := 0;
+    end;
+  end;
+  {<<<}
+
+  //---------------------------------------------------------------------------
+
   function MergeAscending(A, B: PVirtualNode): PVirtualNode;
 
   // Merges A and B (which both must be sorted via Compare) into one list.
@@ -23233,7 +23265,7 @@ procedure TBaseVirtualTree.Sort(Node: PVirtualNode; Column: TColumnIndex; Direct
       if OperationCanceled then
         CompareResult := 0
       else
-        CompareResult := DoCompare(A, B, Column);
+        CompareResult := {>>>}CompareNodes(A, B){<<<};
 
       if CompareResult <= 0 then
       begin
@@ -23276,7 +23308,7 @@ procedure TBaseVirtualTree.Sort(Node: PVirtualNode; Column: TColumnIndex; Direct
       if OperationCanceled then
         CompareResult := 0
       else
-        CompareResult := DoCompare(A, B, Column);
+        CompareResult := {>>>}CompareNodes(A, B){<<<};
 
       if CompareResult >= 0 then
       begin
@@ -23356,6 +23388,9 @@ var
   Index: Cardinal;
 
 begin
+  {>>>}
+  Failure := nil;
+  {<<<}
   InterruptValidation;
   if tsEditPending in FStates then
   begin
@@ -23410,6 +23445,8 @@ begin
       end{>>>}else
         Include(FStates, tsUpdatePending){<<<};
 	  {>>>}
+      if Assigned(Failure) then
+        raise Failure;
       Node.SortGeneration := FSortGeneration;
 	  {<<<}
     end;
